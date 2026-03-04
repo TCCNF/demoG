@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CS Skin Market - Dual Currency Version</title>
+    <!-- 引入 Tailwind CSS 負責排版與顏色 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0b0e11; color: #e5e7eb; font-family: 'Segoe UI', sans-serif; }
+        .skin-card { 
+            background: #1c2128; 
+            border: 1px solid #30363d; 
+            border-radius: 8px; 
+            overflow: hidden; 
+            transition: transform 0.2s, border-color 0.2s; 
+        }
+        .skin-card:hover { 
+            transform: translateY(-4px); 
+            border-color: #58a6ff; 
+        }
+        
+        /* 處理圖片尺寸不一的核心 CSS */
+        .img-container {
+            width: 100%;
+            height: 180px; /* 固定高度，確保卡片對齊 */
+            background-color: #0d1117;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-bottom: 1px solid #30363d;
+            position: relative;
+        }
+        .img-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* 防止圖片拉伸變形 */
+            padding: 15px;
+        }
+        
+        /* 圖片佔位符樣式 */
+        .placeholder-box {
+            border: 2px dashed #484f58;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            width: 80%;
+        }
+        
+        /* 彈窗動畫 */
+        @keyframes slideIn { 
+            from { transform: translateX(100%); opacity: 0; } 
+            to { transform: translateX(0); opacity: 1; } 
+        }
+        .popup { animation: slideIn 0.3s ease-out forwards; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-7xl mx-auto">
+        <!-- 頂部：標題與雙錢包 -->
+        <header class="flex flex-col md:flex-row justify-between items-center mb-8 bg-gray-900 p-6 rounded-xl border border-gray-800 shadow-lg">
+            <div class="mb-6 md:mb-0 text-center md:text-left">
+                <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 mb-2">
+                    Skin Market Demo
+                </h1>
+                <p class="text-gray-400 text-sm">匯率: 1 Nebula Credit = 2 HKD</p>
+            </div>
+            
+            <div class="flex flex-col sm:flex-row gap-4">
+                <!-- 虛擬貨幣錢包 -->
+                <div class="bg-black/40 p-3 rounded-lg border border-blue-900/50 flex flex-col items-center sm:items-start">
+                    <label class="block text-xs text-blue-400 font-bold uppercase mb-1">Nebula Credits</label>
+                    <div class="flex items-center">
+                        <span class="mr-2 text-blue-500 font-bold">✧</span>
+                        <!-- 允許手動修改金額 -->
+                        <input type="number" id="v-wallet" value="5000" class="bg-transparent text-2xl font-mono text-white focus:outline-none w-28">
+                    </div>
+                </div>
+                <!-- 港幣錢包 -->
+                <div class="bg-black/40 p-3 rounded-lg border border-emerald-900/50 flex flex-col items-center sm:items-start">
+                    <label class="block text-xs text-emerald-400 font-bold uppercase mb-1">HKD Balance</label>
+                    <div class="flex items-center">
+                        <span class="mr-2 text-emerald-500 font-bold">$</span>
+                        <!-- 允許手動修改金額 -->
+                        <input type="number" id="hkd-wallet" value="10000" class="bg-transparent text-2xl font-mono text-white focus:outline-none w-28">
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- 控制欄：排序 -->
+        <div class="mb-6 flex flex-wrap items-center justify-between gap-4 bg-gray-900/50 p-4 rounded-lg">
+            <div class="flex items-center gap-3">
+                <span class="text-gray-400 font-medium">Sort by:</span>
+                <select id="sort-order" onchange="sortSkins()" class="bg-gray-800 text-white border border-gray-700 px-4 py-2 rounded-md outline-none focus:border-blue-500 transition-colors cursor-pointer">
+                    <option value="price-asc">Price (Low to High)</option>
+                    <option value="price-desc">Price (High to Low)</option>
+                    <option value="name-asc">Name (A-Z)</option>
+                </select>
+            </div>
+            <div class="text-sm text-gray-500">Showing <span id="item-count" class="text-white font-bold">0</span> items</div>
+        </div>
+
+        <!-- 槍枝網格列表 -->
+        <div id="market-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <!-- JavaScript 會在這裡生成卡片 -->
+        </div>
+    </div>
+
+    <!-- 成功彈窗區域 -->
+    <div id="notif-area" class="fixed bottom-10 right-10 flex flex-col gap-3 z-50"></div>
+
+    <script>
+        // 設定皮膚數據
+        const rawData = [
+            { name: "AK-47 | Fire Serpent", rarity: "Covert (Red)", color: "text-red-400" },
+            { name: "AK-47 | Vulcan", rarity: "Classified (Pink)", color: "text-pink-400" },
+            { name: "AK-47 | Asiimov", rarity: "Classified (Pink)", color: "text-pink-400" },
+            { name: "AK-47 | Case Hardened", rarity: "Classified (Pink)", color: "text-pink-400" },
+            { name: "AK-47 | Wild Lotus", rarity: "Covert (Red)", color: "text-red-400" },
+            { name: "AK-47 | Redline", rarity: "Restricted (Purple)", color: "text-purple-400" },
+            { name: "AK-47 | Neon Revolution", rarity: "Covert (Red)", color: "text-red-400" },
+            { name: "AK-47 | Slate", rarity: "Mil-Spec (Blue)", color: "text-blue-400" }
+        ];
+
+        // 隨機生成價錢邏輯 (虛擬幣是港幣的一半)
+        let skins = rawData.map((item, index) => {
+            const hkdPrice = Math.floor(Math.random() * 900) + 100; // HKD 100-1000
+            return {
+                id: index,
+                name: item.name,
+                rarity: item.rarity,
+                color: item.color,
+                hkd: hkdPrice,
+                vCoin: hkdPrice / 2, // 虛擬幣是 HKD 的一半
+                
+                // 【請在這裡填寫你下載的圖片名稱】
+                // 例如： img: "vulcan.png"
+                img: "" 
+            };
+        });
+
+        const grid = document.getElementById('market-grid');
+        const vWallet = document.getElementById('v-wallet');
+        const hkdWallet = document.getElementById('hkd-wallet');
+
+        // 渲染畫面
+        function render() {
+            grid.innerHTML = '';
+            document.getElementById('item-count').textContent = skins.length;
+
+            skins.forEach(s => {
+                const card = document.createElement('div');
+                card.className = 'skin-card flex flex-col h-full';
+                card.innerHTML = `
+                    <div class="img-container group">
+                        <!-- 判斷是否有填寫 img 屬性，有的話顯示圖片，沒有的話顯示灰色提示框 -->
+                        ${s.img ? `<img src="${s.img}" alt="${s.name}" class="group-hover:scale-110 transition-transform duration-300">` : 
+                        `<div class="placeholder-box">
+                            <span class="text-xs text-gray-500 block mb-1">Upload Photo Here</span>
+                            <span class="text-[10px] text-gray-600">在此替換圖片路徑</span>
+                        </div>`}
+                    </div>
+                    
+                    <div class="p-5 flex flex-col flex-grow">
+                        <div class="text-[10px] uppercase tracking-wider font-bold mb-1 ${s.color}">${s.rarity}</div>
+                        <h3 class="font-bold text-lg mb-4 text-white line-clamp-1">${s.name}</h3>
+                        
+                        <div class="mt-auto space-y-3">
+                            <!-- 虛擬幣購買按鈕 -->
+                            <div class="flex justify-between items-center bg-gray-800/50 p-2 rounded border border-gray-700 hover:border-blue-500/50 transition-colors">
+                                <div class="flex items-center gap-1">
+                                    <span class="text-blue-500 font-bold text-lg">✧</span>
+                                    <span class="text-white font-mono font-bold">${s.vCoin}</span>
+                                </div>
+                                <button onclick="buyNow(${s.id}, 'vCoin')" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded text-xs font-bold transition-colors uppercase tracking-wider">
+                                    Buy (Credits)
+                                </button>
+                            </div>
+
+                            <!-- 港幣購買按鈕 -->
+                            <div class="flex justify-between items-center bg-gray-800/50 p-2 rounded border border-gray-700 hover:border-emerald-500/50 transition-colors">
+                                <div class="flex items-center gap-1">
+                                    <span class="text-emerald-500 font-bold text-lg">$</span>
+                                    <span class="text-white font-mono font-bold">${s.hkd}</span>
+                                </div>
+                                <button onclick="buyNow(${s.id}, 'hkd')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded text-xs font-bold transition-colors uppercase tracking-wider">
+                                    Buy (HKD)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        // 排序功能
+        function sortSkins() {
+            const val = document.getElementById('sort-order').value;
+            if (val === 'price-asc') skins.sort((a, b) => a.vCoin - b.vCoin);
+            else if (val === 'price-desc') skins.sort((a, b) => b.vCoin - a.vCoin);
+            else if (val === 'name-asc') skins.sort((a, b) => a.name.localeCompare(b.name));
+            render();
+        }
+
+        // 雙貨幣購買邏輯
+        function buyNow(id, currencyType) {
+            const skin = skins.find(s => s.id === id);
+            
+            // 處理虛擬幣購買
+            if (currencyType === 'vCoin') {
+                let balance = parseFloat(vWallet.value);
+                if (balance >= skin.vCoin) {
+                    vWallet.value = (balance - skin.vCoin).toFixed(0);
+                    showNotif(`Successfully bought ${skin.name} for ✧${skin.vCoin} Credits!`, 'blue');
+                } else {
+                    alert("Not enough Nebula Credits! 虛擬幣不足，請在上方輸入框增加餘額。");
+                }
+            } 
+            // 處理港幣購買
+            else if (currencyType === 'hkd') {
+                let balance = parseFloat(hkdWallet.value);
+                if (balance >= skin.hkd) {
+                    hkdWallet.value = (balance - skin.hkd).toFixed(0);
+                    showNotif(`Successfully bought ${skin.name} for $${skin.hkd} HKD!`, 'emerald');
+                } else {
+                    alert("Not enough HKD! 港幣餘額不足，請在上方輸入框增加餘額。");
+                }
+            }
+        }
+
+        // 顯示動態彈窗
+        function showNotif(msg, colorType) {
+            const area = document.getElementById('notif-area');
+            const div = document.createElement('div');
+            
+            const bgColor = colorType === 'blue' ? 'bg-blue-600' : 'bg-emerald-600';
+            const borderColor = colorType === 'blue' ? 'border-blue-400' : 'border-emerald-400';
+            
+            div.className = `popup ${bgColor} text-white px-6 py-4 rounded-lg shadow-2xl border ${borderColor} flex items-center gap-3 min-w-[300px] mb-3`;
+            div.innerHTML = `
+                <div class="bg-white/20 p-1 rounded-full">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                </div>
+                <span class="font-medium">${msg}</span>
+            `;
+            
+            area.appendChild(div);
+            
+            // 3.5秒後自動消失
+            setTimeout(() => {
+                div.style.animation = 'slideIn 0.3s ease-in reverse forwards';
+                setTimeout(() => div.remove(), 300);
+            }, 3500);
+        }
+
+        // 頁面載入時執行排序及渲染
+        sortSkins();
+    </script>
+</body>
+</html>
